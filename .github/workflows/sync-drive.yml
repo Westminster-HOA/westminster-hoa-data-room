@@ -1,5 +1,8 @@
 name: Daily Sync Google Drive to Data Room
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/sync-drive.yml"]
   schedule:
     - cron: '0 8 * * *'
   workflow_dispatch:
@@ -67,11 +70,11 @@ jobs:
       - name: Trigger portal rebuild
         if: steps.commit.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         env:
-          CF_PAGES_DEPLOY_HOOK: ${{ secrets.CF_PAGES_DEPLOY_HOOK }}
+          CF_WORKERS_DEPLOY_HOOK: ${{ secrets.CF_WORKERS_DEPLOY_HOOK }}
         run: |
-          if [ -z "$CF_PAGES_DEPLOY_HOOK" ]; then
-            echo "::warning::CF_PAGES_DEPLOY_HOOK is not set. Rebuild the portal manually to publish these files."
+          if [ -z "$CF_WORKERS_DEPLOY_HOOK" ]; then
+            echo "::warning::CF_WORKERS_DEPLOY_HOOK is not set. Rebuild the portal Worker manually to publish these files."
             exit 0
           fi
           curl --fail-with-body --silent --show-error --retry 3 \
-            --request POST "$CF_PAGES_DEPLOY_HOOK"
+            --request POST "$CF_WORKERS_DEPLOY_HOOK"
