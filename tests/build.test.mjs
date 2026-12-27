@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildFilesManifest, MAX_ASSET_BYTES } from "../scripts/build-files-manifest.mjs";
+import { buildDriveMetadata } from "../scripts/build-drive-metadata.mjs";
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hoa-build-test-"));
@@ -11,7 +12,11 @@ function fixture(t) {
   const sourceDir = path.join(root, "shared-files");
   const siteDir = path.join(root, "site");
   fs.mkdirSync(sourceDir);
-  return { root, sourceDir, siteDir, r2ManifestPath: path.join(root, "r2-files.json") };
+  return {
+    root, sourceDir, siteDir,
+    r2ManifestPath: path.join(root, "r2-files.json"),
+    driveMetadataPath: path.join(root, "drive-metadata.json")
+  };
 }
 
 function write(root, name, content = "Fixture document") {
@@ -26,7 +31,7 @@ test("missing sync input fails instead of publishing an empty archive", t => {
   assert.equal(fs.existsSync(siteDir), false);
 });
 
-test("copies encoded files, truncates search text, excludes TIFFs and connects the R2 folder", t => {
+test("copies encoded files and mixed-case TIFFs, excludes metadata, and connects the R2 folder", t => {
   const config = fixture(t);
   write(config.sourceDir, "ACC/Notes & #1.txt", "x".repeat(6100));
   write(config.sourceDir, "a.pdf", "%PDF fixture");
@@ -35,11 +40,17 @@ test("copies encoded files, truncates search text, excludes TIFFs and connects t
   write(config.sourceDir, ".hidden");
   write(config.sourceDir, "Thumbs.db");
   const manifest = buildFilesManifest(config);
-  assert.deepEqual(manifest[""].map(item => item.name), ["ACC", "Plat Maps", "a.pdf"]);
+  assert.deepEqual(manifest[""].map(item => item.name), ["ACC", "Plat Maps", "a.pdf", "scan.tIf", "scan.TIFF"]);
   assert.equal(manifest.ACC[0].url, "https://data.westminsterhoa.com/files/ACC/Notes%20%26%20%231.txt");
   assert.equal(manifest.ACC[0].path, "ACC/Notes & #1.txt");
   assert.equal(fs.readFileSync(path.join(config.siteDir, "files/ACC/Notes & #1.txt"), "utf8").length, 6100);
-  assert.equal(fs.existsSync(path.join(config.siteDir, "files/scan.TIFF")), false);
+  for (const [name, ext] of [["scan.tIf", "tif"], ["scan.TIFF", "tiff"]]) {
+    assert.equal(fs.readFileSync(path.join(config.siteDir, "files", name), "utf8"), "Fixture document");
+    const file = manifest[""].find(item => item.name === name);
+    assert.equal(file.ext, ext);
+    assert.equal(file.external, false);
+    assert.equal(file.url, `https://data.westminsterhoa.com/files/${name}`);
+  }
   const index = JSON.parse(fs.readFileSync(path.join(config.siteDir, "repo_index.json")));
   assert.equal(index.files.length, 1);
   assert.equal(index.files[0].text.length, 6000);
@@ -84,18 +95,21 @@ test("rejects invalid R2 paths and local/R2 duplicates instead of publishing bro
   assert.throws(() => buildFilesManifest(config), /Duplicate local\/R2 document/);
 });
 
-test("accepts exactly 25 MiB but rejects one byte over before replacing published assets", t => {
-  const config = fixture(t);
-  const file = path.join(config.sourceDir, "large.pdf");
-  const descriptor = fs.openSync(file, "w");
-  fs.ftruncateSync(descriptor, MAX_ASSET_BYTES);
-  fs.closeSync(descriptor);
-  buildFilesManifest(config);
-  assert.equal(fs.statSync(path.join(config.siteDir, "files/large.pdf")).size, MAX_ASSET_BYTES);
-  fs.truncateSync(file, MAX_ASSET_BYTES + 1);
-  assert.throws(() => buildFilesManifest(config), /large\.pdf.*25 MiB/);
-  assert.equal(fs.statSync(path.join(config.siteDir, "files/large.pdf")).size, MAX_ASSET_BYTES);
-});
+for (const extension of ["pdf", "TiFf"]) {
+  test(`accepts exactly 25 MiB ${extension} but rejects one byte over before replacing published assets`, t => {
+    const config = fixture(t);
+    const name = `large.${extension}`;
+    const file = path.join(config.sourceDir, name);
+    const descriptor = fs.openSync(file, "w");
+    fs.ftruncateSync(descriptor, MAX_ASSET_BYTES);
+    fs.closeSync(descriptor);
+    buildFilesManifest(config);
+    assert.equal(fs.statSync(path.join(config.siteDir, "files", name)).size, MAX_ASSET_BYTES);
+    fs.truncateSync(file, MAX_ASSET_BYTES + 1);
+    assert.throws(() => buildFilesManifest(config), /large\..*25 MiB/);
+    assert.equal(fs.statSync(path.join(config.siteDir, "files", name)).size, MAX_ASSET_BYTES);
+  });
+}
 
 test("rebuilding removes files deleted from the source", t => {
   const config = fixture(t);
@@ -122,4 +136,46 @@ test("supports a synced repository containing only R2 documents", t => {
   }] }));
   const manifest = buildFilesManifest(config);
   assert.equal(manifest[""].find(item => item.name === "Large.pdf").url, "https://data.westminsterhoa.com/files/Large.pdf");
+});
+
+test("preserves Drive file, folder, exported and R2 dates without using checkout mtimes", t => {
+  const config = fixture(t);
+  const modifiedAt = "2020-04-12T08:30:00.000Z";
+  const listing = [
+    { Path: "Finance", IsDir: true, ModTime: modifiedAt },
+    { Path: "Finance/Exported sheet.xlsx", IsDir: false, ModTime: modifiedAt, Size: -1 },
+    { Path: "Finance/Large.pdf", IsDir: false, ModTime: modifiedAt, Size: MAX_ASSET_BYTES + 1 },
+    { Path: "Map.TiF", IsDir: false, ModTime: modifiedAt, Size: MAX_ASSET_BYTES },
+    { Path: "Manual.TIFF", IsDir: false, ModTime: modifiedAt, Size: MAX_ASSET_BYTES + 1 },
+    { Path: ".hidden", IsDir: false, ModTime: modifiedAt, Size: 12 }
+  ];
+  const metadata = buildDriveMetadata(listing);
+  assert.equal(Object.hasOwn(metadata, "Manual.TIFF"), false);
+  assert.equal(Object.hasOwn(metadata, ".hidden"), false);
+  write(config.sourceDir, "Finance/Exported sheet.xlsx");
+  write(config.sourceDir, "Map.TiF");
+  write(config.sourceDir, "Unknown.txt");
+  fs.writeFileSync(config.driveMetadataPath, JSON.stringify(metadata));
+  fs.writeFileSync(config.r2ManifestPath, JSON.stringify({ files: [{
+    path: "Finance/Large.pdf", size: MAX_ASSET_BYTES + 1, sha256: "a".repeat(64)
+  }] }));
+  const manifest = buildFilesManifest(config);
+  assert.equal(manifest[""].find(item => item.path === "Finance").modifiedAt, modifiedAt);
+  assert.equal(manifest[""].find(item => item.path === "Map.TiF").modifiedAt, modifiedAt);
+  assert.ok(manifest.Finance.every(item => item.modifiedAt === modifiedAt));
+  assert.equal(manifest[""].find(item => item.path === "Unknown.txt").modifiedAt, null);
+  assert.ok(manifest["Plat Maps"].every(item => item.modifiedAt === null));
+  const next = buildDriveMetadata([{ ...listing[1], Path: "Renamed.xlsx" }]);
+  assert.deepEqual(Object.keys(next), ["Renamed.xlsx"]);
+});
+
+test("rejects malformed and ambiguous Drive metadata", t => {
+  const entry = { Path: "file.pdf", IsDir: false, ModTime: "2020-04-12T08:30:00Z", Size: 12 };
+  assert.throws(() => buildDriveMetadata({}), /rclone lsjson/);
+  assert.throws(() => buildDriveMetadata([entry, entry]), /Duplicate Drive path/);
+  assert.throws(() => buildDriveMetadata([{ ...entry, Path: "../outside" }]), /Invalid path/);
+  assert.throws(() => buildDriveMetadata([{ ...entry, ModTime: "invalid" }]), /Invalid Drive modification time/);
+  const config = fixture(t);
+  fs.writeFileSync(config.driveMetadataPath, JSON.stringify({ "file.pdf": "not a date" }));
+  assert.throws(() => buildFilesManifest(config), /Invalid Drive modification metadata/);
 });

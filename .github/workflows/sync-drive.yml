@@ -2,7 +2,7 @@ name: Daily Sync Google Drive to Data Room
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/sync-drive.yml", "scripts/sync-r2.mjs"]
+    paths: [".github/workflows/sync-drive.yml", "scripts/sync-r2.mjs", "scripts/build-drive-metadata.mjs"]
   schedule:
     - cron: '0 8 * * *'
   workflow_dispatch:
@@ -68,6 +68,16 @@ jobs:
             --exclude ".DS_Store" \
             --exclude "Thumbs.db" \
             --delete-excluded
+          # The mirror removes old TIFF paths; restore only those within the asset limit.
+          rclone copy gdrive: ./shared-files \
+            --include "*.[tT][iI][fF]" \
+            --include "*.[tT][iI][fF][fF]" \
+            --max-size 26214400B
+          rclone lsjson gdrive: --recursive \
+            --drive-export-formats xlsx,pptx,pdf \
+            --exclude ".DS_Store" --exclude "Thumbs.db" \
+            > "$RUNNER_TEMP/drive-listing.json"
+          node scripts/build-drive-metadata.mjs "$RUNNER_TEMP/drive-listing.json"
 
       - name: Upload oversized documents to R2
         env:
@@ -87,7 +97,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add --all -- shared-files r2-files.json
+          git add --all -- shared-files r2-files.json drive-metadata.json
           if ! git diff --staged --quiet; then
             git commit -m "Sync files from Google Drive"
             git push

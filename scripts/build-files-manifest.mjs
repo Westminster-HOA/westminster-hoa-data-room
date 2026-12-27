@@ -14,7 +14,10 @@ const STATIC_R2_TIFFS = Array.from({ length: 5 }, (_, index) => ({
   url: `${R2_BASE}/Plat_Map_${index + 1}.tiff`
 }));
 
-export function buildFilesManifest({ sourceDir = "shared-files", siteDir = "dist", r2ManifestPath = "r2-files.json" } = {}) {
+export function buildFilesManifest({
+  sourceDir = "shared-files", siteDir = "dist", r2ManifestPath = "r2-files.json",
+  driveMetadataPath = "drive-metadata.json"
+} = {}) {
   const hasSource = fs.existsSync(sourceDir);
   if ((hasSource && !fs.lstatSync(sourceDir).isDirectory()) || (!hasSource && !fs.existsSync(r2ManifestPath))) {
     throw new Error(`Missing document directory: ${sourceDir}. Run the initial Drive sync first.`);
@@ -22,6 +25,17 @@ export function buildFilesManifest({ sourceDir = "shared-files", siteDir = "dist
   const manifest = Object.create(null);
   const searchEntries = [];
   const copies = [];
+  let driveMetadata = Object.create(null);
+  if (fs.existsSync(driveMetadataPath)) {
+    driveMetadata = JSON.parse(fs.readFileSync(driveMetadataPath, "utf8"));
+    if (!driveMetadata || typeof driveMetadata !== "object" || Array.isArray(driveMetadata) ||
+        Object.values(driveMetadata).some(value => typeof value !== "string" ||
+          !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value)) {
+      throw new Error("Invalid Drive modification metadata.");
+    }
+  } else {
+    console.warn("Drive modification metadata is unavailable; dates remain unknown until the next sync.");
+  }
 
   function scanFolder(currentRelPath = "") {
     const items = [];
@@ -35,7 +49,6 @@ export function buildFilesManifest({ sourceDir = "shared-files", siteDir = "dist
         scanFolder(relPath);
       } else if (entry.isFile()) {
         const ext = path.extname(entry.name).toLowerCase();
-        if (ext === ".tif" || ext === ".tiff") continue;
         const { size } = fs.statSync(fullSrc);
         if (size > MAX_ASSET_BYTES) {
           throw new Error(`${relPath} is ${size} bytes, exceeding the 25 MiB asset limit. Move it to R2 before publishing.`);
@@ -110,6 +123,9 @@ export function buildFilesManifest({ sourceDir = "shared-files", siteDir = "dist
   ensureFolder("Plat Maps");
   manifest["Plat Maps"].push(...STATIC_R2_TIFFS);
   for (const items of Object.values(manifest)) {
+    for (const item of items) {
+      item.modifiedAt = item.path && Object.hasOwn(driveMetadata, item.path) ? driveMetadata[item.path] : null;
+    }
     items.sort((a, b) => a.type === b.type ? a.name.localeCompare(b.name) : a.type === "folder" ? -1 : 1);
   }
 

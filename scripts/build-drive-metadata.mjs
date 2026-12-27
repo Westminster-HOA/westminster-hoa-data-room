@@ -1,0 +1,30 @@
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { MAX_ASSET_BYTES } from "./build-files-manifest.mjs";
+
+export function buildDriveMetadata(entries) {
+  if (!Array.isArray(entries)) throw new Error("Expected an rclone lsjson listing.");
+  const metadata = Object.create(null);
+  for (const entry of entries) {
+    if (!entry || typeof entry.Path !== "string" || typeof entry.IsDir !== "boolean" ||
+        entry.Path.includes("\\") || entry.Path.split("/").some(part => !part || part === "..")) {
+      throw new Error("Invalid path in Drive metadata.");
+    }
+    if (entry.Path.split("/").some(part => part.startsWith(".") || part === "Thumbs.db")) continue;
+    if (!entry.IsDir && /\.tiff?$/i.test(entry.Path) && entry.Size > MAX_ASSET_BYTES) continue;
+    if (Object.hasOwn(metadata, entry.Path)) throw new Error(`Duplicate Drive path: ${entry.Path}`);
+    if (typeof entry.ModTime !== "string" || !Number.isFinite(Date.parse(entry.ModTime))) {
+      throw new Error(`Invalid Drive modification time: ${entry.Path}`);
+    }
+    metadata[entry.Path] = new Date(entry.ModTime).toISOString();
+  }
+  return Object.fromEntries(Object.entries(metadata).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  if (!process.argv[2]) throw new Error("Usage: node scripts/build-drive-metadata.mjs <rclone-listing.json>");
+  const metadata = buildDriveMetadata(JSON.parse(fs.readFileSync(process.argv[2], "utf8")));
+  fs.writeFileSync("drive-metadata.json", JSON.stringify(metadata, null, 2) + "\n");
+  console.log(`Recorded Drive modification times for ${Object.keys(metadata).length} paths.`);
+}

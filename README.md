@@ -30,9 +30,19 @@ Do not put credentials in source files or commit them.
 
 The mirror lives exclusively in `shared-files/`. Do not edit that directory
 manually: Drive deletions and changes replace it on the next sync. Git metadata,
-this README, and workflows remain outside the mirror. TIFFs (including uppercase
-extensions) and desktop metadata are excluded and removed from the mirror.
-Native file contents are preserved. Documents larger than 25 MiB are uploaded
+this README, and workflows remain outside the mirror. Desktop metadata is
+excluded. TIFFs (`.tif` and `.tiff`, case-insensitive) up to **25 MiB
+(26,214,400 bytes)** are synced to GitHub and published as ordinary Worker assets
+in their original folders. Larger TIFFs are not downloaded or automatically
+uploaded to R2; their manual upload remains separate.
+
+The general mirror first removes old TIFF copies, then a size-filtered copy
+restores eligible TIFFs. This also removes deleted, renamed, moved, or newly
+oversized TIFFs from the next published archive. Eligible TIFFs are recopied on
+each sync. Their original bytes are preserved; browsers without TIFF support
+show the existing download fallback rather than an inline preview.
+
+Other documents larger than 25 MiB are uploaded
 to R2 before the commit, then removed from the GitHub working copy and replaced
 by their entries in `r2-files.json`. This also keeps future large documents below
 GitHub's per-file limit. Existing historical Git commits are not rewritten.
@@ -40,6 +50,15 @@ GitHub's per-file limit. Existing historical Git commits are not rewritten.
 Export preference is `xlsx,pptx,pdf`: rclone chooses the first supported format,
 so Sheets become XLSX, Slides become PPTX, and Docs become PDF. Putting PDF
 first would also export Sheets and Slides as PDF.
+
+The sync also records original Drive file and folder modification times in
+`drive-metadata.json`, using the same export formats as the mirror. This metadata
+is committed separately so a Git checkout or Worker rebuild cannot reset the
+dates. The public manifest exposes these as `modifiedAt` (UTC ISO timestamps).
+Paths no longer in Drive are removed on the next sync. Missing dates and the
+manually maintained R2 TIFFs have `null` dates, never fabricated checkout times.
+Malformed dates or duplicate Drive paths fail the sync instead of publishing
+misleading metadata. Only paths and timestamps are retained from the listing.
 
 ## Independent Data Room Worker
 
@@ -95,11 +114,12 @@ Keep the prior portal deployment available until archive verification completes.
 
 ### Automatic oversized-file uploads
 
-[sync-r2.mjs](scripts/sync-r2.mjs) uploads files larger than exactly 25 MiB to
+[sync-r2.mjs](scripts/sync-r2.mjs) uploads mirrored files larger than exactly 25 MiB to
 `westminster-hoa-data/files/<original-relative-path>`. The metadata records their
 path, byte size, and SHA-256 digest; no document content or credentials go into
 that metadata. Uploads must all succeed before metadata and document deletions
 are committed. Missing credentials or an upload failure fails the workflow.
+Oversized TIFFs are excluded before this step and remain manually managed.
 
 Uploads use checksums and revalidation headers so changes replace the published
 object without leaving a long-lived cached copy. Files removed from Drive
@@ -117,5 +137,5 @@ The five large plat-map TIFFs are managed separately in the Cloudflare R2 bucket
 `https://data.westminsterhoa.com/`; their URLs are configured in this repository's
 manifest builder.
 The legacy five TIFF links are preserved, not created by this deployment.
-Missing manual objects remain 404; TIFF inventory/upload changes are a separate
-task. Only documents approved for public distribution belong in either store.
+Missing manual objects remain 404 until uploaded. Only documents approved for
+public distribution belong in either store.
