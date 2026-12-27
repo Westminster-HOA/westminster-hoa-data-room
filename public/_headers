@@ -1,0 +1,4 @@
+/*
+  Access-Control-Allow-Origin: *
+  Access-Control-Expose-Headers: ETag, Content-Length, Content-Range, Content-Disposition
+  X-Content-Type-Options: nosniff

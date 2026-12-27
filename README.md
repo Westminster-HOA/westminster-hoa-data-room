@@ -19,8 +19,8 @@ Configure these repository Actions secrets:
 - `GDRIVE_CLIENT_SECRET`
 - `GDRIVE_TOKEN`: the complete rclone OAuth token JSON, including its refresh token
 - `GDRIVE_FOLDER_ID`
-- `CF_WORKERS_DEPLOY_HOOK`: Cloudflare Workers Builds deploy-hook URL for the
-  **portal** Worker; without it, document changes require a manual portal rebuild
+- `DATA_ROOM_DEPLOY_HOOK`: Cloudflare Workers Builds deploy-hook URL for the
+  **Data Room** Worker. The sync fails before changing files if this is missing.
 - `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`: credentials from an R2 token with
   **Object Read & Write** permission restricted to `westminster-hoa-data`
 
@@ -41,14 +41,57 @@ Export preference is `xlsx,pptx,pdf`: rclone chooses the first supported format,
 so Sheets become XLSX, Slides become PPTX, and Docs become PDF. Putting PDF
 first would also export Sheets and Slides as PDF.
 
-## Portal connection
+## Independent Data Room Worker
 
-The `westminster-hoa-portal` build clones this repository's `main` branch and
-bundles `shared-files/` as public site assets, merging `r2-files.json` for larger
-documents. Both repositories must remain
-public for that unauthenticated checkout. Run the first Drive sync before
-building the portal. An oversized file that has not passed through the R2 upload
-step still fails the portal build rather than being silently omitted.
+This repository deploys `westminster-hoa-data-room` independently of the portal:
+
+```sh
+npm ci
+npm test
+npm run check
+```
+
+The build produces `dist/files/`, `dist/files_manifest.json`, and
+`dist/repo_index.json` from the public mirror plus `r2-files.json`. File URLs use
+`https://data.westminsterhoa.com/files/<encoded-relative-path>`. Text indexing
+is limited to supported text formats and 6,000 characters per file; PDF/Office
+text is not extracted. Missing input, symlinks, invalid R2 metadata, duplicate
+paths, and unprocessed files over 25 MiB fail the build.
+
+Static assets serve ordinary files and indexes. The Worker streams missing
+assets from the existing `westminster-hoa-data` R2 binding, preserving byte
+ranges, conditional reads, HEAD requests, and existing root plat-map paths.
+The `/download/` prefix adds attachment headers without changing inline preview
+URLs. Browser reads use public CORS; no credentials are required or permitted
+for these public documents. Only GET, HEAD, and OPTIONS are supported.
+
+The portal fetches the manifest at runtime and reads the search index through
+its `DATA_ROOM` service binding. Neither repository's build clones or deploys the
+other. The portal retains redirects for old `/files/*` and index URLs.
+
+### Deployment and cutover
+
+1. Connect this repository's `main` branch to a separate Cloudflare Worker named
+   `westminster-hoa-data-room`. Use `npm test` as the build command and
+   `npm run deploy` as the deploy command. Workers Builds installs dependencies
+   from the lockfile; Wrangler runs the archive build before publishing.
+2. Keep the existing R2 custom domain `data.westminsterhoa.com` and its DNS/TLS
+   configuration. The checked-in Worker **route** `data.westminsterhoa.com/*`
+   runs in front of it; do not replace it with a competing Worker custom domain.
+   Bind `ARCHIVE` to the existing bucket, without creating or deleting objects.
+3. Under the Data Room Worker's **Settings > Builds > Deploy Hooks**, create a
+   hook for `main`. Save it as this repository's `DATA_ROOM_DEPLOY_HOOK` Actions
+   secret before publishing the updated sync workflow. Never reuse the portal
+   deploy-hook URL.
+4. Verify the public manifest, ordinary file, oversized R2 file, CORS, and
+   download endpoint before deploying the portal's runtime-consumer changes.
+5. Run the Drive workflow manually and verify that only the Data Room Worker
+   rebuilds. A manual sync retries the hook even when documents have not changed.
+   Hook failures fail the workflow instead of reporting successful publication.
+
+Removing the new Worker route restores direct R2-domain delivery if a route
+rollback is needed. Do not remove the bucket custom domain or existing objects.
+Keep the prior portal deployment available until archive verification completes.
 
 ### Automatic oversized-file uploads
 
@@ -66,16 +109,13 @@ Review obsolete objects and storage usage periodically to stay within the free
 tier.
 
 ```sh
-node --test tests/sync-r2.test.mjs
+npm test
 ```
 
 The five large plat-map TIFFs are managed separately in the Cloudflare R2 bucket
 `westminster-hoa-data`, not uploaded here. They are served from
-`https://data.westminsterhoa.com/`; their URLs are configured in the portal's
+`https://data.westminsterhoa.com/`; their URLs are configured in this repository's
 manifest builder.
-
-To activate a new setup: push this workflow to `main`, verify the secrets,
-run it manually, then configure the portal build and deploy hook as described
-in the portal README. A manual sync retries the deploy hook even when no
-documents changed. Hook HTTP failures fail the workflow instead of reporting
-a successful publication.
+The legacy five TIFF links are preserved, not created by this deployment.
+Missing manual objects remain 404; TIFF inventory/upload changes are a separate
+task. Only documents approved for public distribution belong in either store.

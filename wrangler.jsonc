@@ -1,0 +1,33 @@
+{
+  "name": "westminster-hoa-data-room",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-27",
+  "build": {
+    "command": "node scripts/build.mjs"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "r2_buckets": [
+    {
+      "binding": "ARCHIVE",
+      "bucket_name": "westminster-hoa-data"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "data.westminsterhoa.com/*",
+      "zone_name": "westminsterhoa.com"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.01
+    }
+  }
+}
