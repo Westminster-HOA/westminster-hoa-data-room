@@ -1,5 +1,8 @@
 name: Daily Sync Google Drive to Data Room
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/sync-drive.yml", "scripts/sync-r2.mjs"]
   schedule:
     - cron: '0 8 * * *'
   workflow_dispatch:
@@ -23,6 +26,14 @@ jobs:
 
       - name: Install rclone
         uses: AnimMouse/setup-rclone@v1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test R2 upload handling
+        run: node --test tests/sync-r2.test.mjs
 
       - name: Mirror public Drive documents
         env:
@@ -49,12 +60,22 @@ jobs:
             --exclude "Thumbs.db" \
             --delete-excluded
 
+      - name: Upload oversized documents to R2
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_REGION: auto
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+        run: node scripts/sync-r2.mjs
+
       - name: Commit synced files
         id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add --all -- shared-files
+          git add --all -- shared-files r2-files.json
           if ! git diff --staged --quiet; then
             git commit -m "Sync files from Google Drive"
             git push
@@ -67,11 +88,11 @@ jobs:
       - name: Trigger portal rebuild
         if: steps.commit.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         env:
-          CF_PAGES_DEPLOY_HOOK: ${{ secrets.CF_PAGES_DEPLOY_HOOK }}
+          CF_WORKERS_DEPLOY_HOOK: ${{ secrets.CF_WORKERS_DEPLOY_HOOK }}
         run: |
-          if [ -z "$CF_PAGES_DEPLOY_HOOK" ]; then
-            echo "::warning::CF_PAGES_DEPLOY_HOOK is not set. Rebuild the portal manually to publish these files."
+          if [ -z "$CF_WORKERS_DEPLOY_HOOK" ]; then
+            echo "::warning::CF_WORKERS_DEPLOY_HOOK is not set. Rebuild the portal Worker manually to publish these files."
             exit 0
           fi
           curl --fail-with-body --silent --show-error --retry 3 \
-            --request POST "$CF_PAGES_DEPLOY_HOOK"
+            --request POST "$CF_WORKERS_DEPLOY_HOOK"
