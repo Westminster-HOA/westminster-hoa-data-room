@@ -13,11 +13,16 @@ export function buildDriveMetadata(entries) {
     }
     if (entry.Path.split("/").some(part => part.startsWith(".") || part === "Thumbs.db")) continue;
     if (!entry.IsDir && /\.tiff?$/i.test(entry.Path) && entry.Size > MAX_ASSET_BYTES) continue;
-    if (Object.hasOwn(metadata, entry.Path)) throw new Error(`Duplicate Drive path: ${entry.Path}`);
     if (typeof entry.ModTime !== "string" || !Number.isFinite(Date.parse(entry.ModTime))) {
       throw new Error(`Invalid Drive modification time: ${entry.Path}`);
     }
-    metadata[entry.Path] = new Date(entry.ModTime).toISOString();
+    const modifiedAt = new Date(entry.ModTime).toISOString();
+    if (Object.hasOwn(metadata, entry.Path)) {
+      console.warn(`Duplicate Drive path: ${entry.Path}; differing modification dates are shown as unknown.`);
+      if (metadata[entry.Path] !== modifiedAt) metadata[entry.Path] = null;
+    } else {
+      metadata[entry.Path] = modifiedAt;
+    }
   }
   return Object.fromEntries(Object.entries(metadata).sort(([a], [b]) => a.localeCompare(b)));
 }

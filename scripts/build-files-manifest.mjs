@@ -29,8 +29,8 @@ export function buildFilesManifest({
   if (fs.existsSync(driveMetadataPath)) {
     driveMetadata = JSON.parse(fs.readFileSync(driveMetadataPath, "utf8"));
     if (!driveMetadata || typeof driveMetadata !== "object" || Array.isArray(driveMetadata) ||
-        Object.values(driveMetadata).some(value => typeof value !== "string" ||
-          !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value)) {
+        Object.values(driveMetadata).some(value => value !== null && (typeof value !== "string" ||
+          !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value))) {
       throw new Error("Invalid Drive modification metadata.");
     }
   } else {

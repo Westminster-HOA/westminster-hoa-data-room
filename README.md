@@ -57,8 +57,10 @@ is committed separately so a Git checkout or Worker rebuild cannot reset the
 dates. The public manifest exposes these as `modifiedAt` (UTC ISO timestamps).
 Paths no longer in Drive are removed on the next sync. Missing dates and the
 manually maintained R2 TIFFs have `null` dates, never fabricated checkout times.
-Malformed dates or duplicate Drive paths fail the sync instead of publishing
-misleading metadata. Only paths and timestamps are retained from the listing.
+Malformed dates fail the sync instead of publishing misleading metadata.
+Duplicate Drive paths produce a warning, preserving rclone's existing duplicate
+handling; if their dates differ, the date is unknown rather than guessed.
+Only paths and timestamps are retained from the listing.
 
 ## Independent Data Room Worker
 

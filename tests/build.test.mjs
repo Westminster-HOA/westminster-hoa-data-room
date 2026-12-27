@@ -169,13 +169,21 @@ test("preserves Drive file, folder, exported and R2 dates without using checkout
   assert.deepEqual(Object.keys(next), ["Renamed.xlsx"]);
 });
 
-test("rejects malformed and ambiguous Drive metadata", t => {
+test("rejects malformed dates but does not guess dates for ambiguous Drive duplicates", t => {
   const entry = { Path: "file.pdf", IsDir: false, ModTime: "2020-04-12T08:30:00Z", Size: 12 };
   assert.throws(() => buildDriveMetadata({}), /rclone lsjson/);
-  assert.throws(() => buildDriveMetadata([entry, entry]), /Duplicate Drive path/);
+  const warnings = [];
+  t.mock.method(console, "warn", message => warnings.push(message));
+  assert.equal(buildDriveMetadata([entry, entry])["file.pdf"], "2020-04-12T08:30:00.000Z");
+  const ambiguous = buildDriveMetadata([entry, { ...entry, ModTime: "2021-01-01T00:00:00Z" }, entry]);
+  assert.equal(ambiguous["file.pdf"], null);
+  assert.ok(warnings.every(message => message.includes("Duplicate Drive path")));
   assert.throws(() => buildDriveMetadata([{ ...entry, Path: "../outside" }]), /Invalid path/);
   assert.throws(() => buildDriveMetadata([{ ...entry, ModTime: "invalid" }]), /Invalid Drive modification time/);
   const config = fixture(t);
+  write(config.sourceDir, "file.pdf");
+  fs.writeFileSync(config.driveMetadataPath, JSON.stringify(ambiguous));
+  assert.equal(buildFilesManifest(config)[""].find(item => item.name === "file.pdf").modifiedAt, null);
   fs.writeFileSync(config.driveMetadataPath, JSON.stringify({ "file.pdf": "not a date" }));
   assert.throws(() => buildFilesManifest(config), /Invalid Drive modification metadata/);
 });
