@@ -24,6 +24,15 @@ jobs:
         with:
           ref: main
 
+      - name: Check Data Room deployment hook
+        env:
+          DATA_ROOM_DEPLOY_HOOK: ${{ secrets.DATA_ROOM_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DATA_ROOM_DEPLOY_HOOK" ]; then
+            echo "::error::Configure DATA_ROOM_DEPLOY_HOOK for the Data Room Worker before syncing."
+            exit 1
+          fi
+
       - name: Install rclone
         uses: AnimMouse/setup-rclone@v1
 
@@ -32,8 +41,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Test R2 upload handling
-        run: node --test tests/sync-r2.test.mjs
+      - name: Test archive publishing
+        run: node --test tests/*.test.mjs
 
       - name: Mirror public Drive documents
         env:
@@ -70,6 +79,9 @@ jobs:
           RCLONE_CONFIG_R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
         run: node scripts/sync-r2.mjs
 
+      - name: Validate the independent archive build
+        run: node scripts/build.mjs
+
       - name: Commit synced files
         id: commit
         run: |
@@ -85,14 +97,10 @@ jobs:
             echo "No changes detected."
           fi
 
-      - name: Trigger portal rebuild
+      - name: Trigger Data Room rebuild
         if: steps.commit.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         env:
-          CF_WORKERS_DEPLOY_HOOK: ${{ secrets.CF_WORKERS_DEPLOY_HOOK }}
+          DATA_ROOM_DEPLOY_HOOK: ${{ secrets.DATA_ROOM_DEPLOY_HOOK }}
         run: |
-          if [ -z "$CF_WORKERS_DEPLOY_HOOK" ]; then
-            echo "::warning::CF_WORKERS_DEPLOY_HOOK is not set. Rebuild the portal Worker manually to publish these files."
-            exit 0
-          fi
           curl --fail-with-body --silent --show-error --retry 3 \
-            --request POST "$CF_WORKERS_DEPLOY_HOOK"
+            --request POST "$DATA_ROOM_DEPLOY_HOOK"
