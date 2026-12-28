@@ -55,8 +55,8 @@ The sync also records original Drive file and folder modification times in
 `drive-metadata.json`, using the same export formats as the mirror. This metadata
 is committed separately so a Git checkout or Worker rebuild cannot reset the
 dates. The public manifest exposes these as `modifiedAt` (UTC ISO timestamps).
-Paths no longer in Drive are removed on the next sync. Missing dates and the
-manually maintained R2 TIFFs have `null` dates, never fabricated checkout times.
+Paths no longer in Drive are removed on the next sync. Missing dates have `null`
+values, never fabricated checkout times.
 Malformed dates fail the sync instead of publishing misleading metadata.
 Duplicate Drive paths produce a warning, preserving rclone's existing duplicate
 handling; if their dates differ, the date is unknown rather than guessed.
@@ -134,10 +134,4 @@ tier.
 npm test
 ```
 
-The five large plat-map TIFFs are managed separately in the Cloudflare R2 bucket
-`westminster-hoa-data`, not uploaded here. They are served from
-`https://data.westminsterhoa.com/`; their URLs are configured in this repository's
-manifest builder.
-The legacy five TIFF links are preserved, not created by this deployment.
-Missing manual objects remain 404 until uploaded. Only documents approved for
-public distribution belong in either store.
+Only documents approved for public distribution belong in either store.

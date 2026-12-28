@@ -5,14 +5,6 @@ import { pathToFileURL } from "node:url";
 const TEXT_EXTS = new Set([".md", ".txt", ".csv", ".json", ".yml", ".yaml", ".py", ".js", ".sh", ".toml"]);
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 const R2_BASE = "https://data.westminsterhoa.com";
-const STATIC_R2_TIFFS = Array.from({ length: 5 }, (_, index) => ({
-  name: `Plat_Map_${index + 1}.tiff`,
-  type: "file",
-  ext: "tiff",
-  size: null,
-  external: true,
-  url: `${R2_BASE}/Plat_Map_${index + 1}.tiff`
-}));
 
 export function buildFilesManifest({
   sourceDir = "shared-files", siteDir = "dist", r2ManifestPath = "r2-files.json",
@@ -120,8 +112,6 @@ export function buildFilesManifest({
       });
     }
   }
-  ensureFolder("Plat Maps");
-  manifest["Plat Maps"].push(...STATIC_R2_TIFFS);
   for (const items of Object.values(manifest)) {
     for (const item of items) {
       item.modifiedAt = item.path && Object.hasOwn(driveMetadata, item.path) ? driveMetadata[item.path] : null;

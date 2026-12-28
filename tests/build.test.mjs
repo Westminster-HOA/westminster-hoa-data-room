@@ -31,7 +31,7 @@ test("missing sync input fails instead of publishing an empty archive", t => {
   assert.equal(fs.existsSync(siteDir), false);
 });
 
-test("copies encoded files and mixed-case TIFFs, excludes metadata, and connects the R2 folder", t => {
+test("copies encoded files and mixed-case TIFFs without inventing a Plat Maps folder", t => {
   const config = fixture(t);
   write(config.sourceDir, "ACC/Notes & #1.txt", "x".repeat(6100));
   write(config.sourceDir, "a.pdf", "%PDF fixture");
@@ -40,7 +40,8 @@ test("copies encoded files and mixed-case TIFFs, excludes metadata, and connects
   write(config.sourceDir, ".hidden");
   write(config.sourceDir, "Thumbs.db");
   const manifest = buildFilesManifest(config);
-  assert.deepEqual(manifest[""].map(item => item.name), ["ACC", "Plat Maps", "a.pdf", "scan.tIf", "scan.TIFF"]);
+  assert.deepEqual(manifest[""].map(item => item.name), ["ACC", "a.pdf", "scan.tIf", "scan.TIFF"]);
+  assert.equal(Object.hasOwn(manifest, "Plat Maps"), false);
   assert.equal(manifest.ACC[0].url, "https://data.westminsterhoa.com/files/ACC/Notes%20%26%20%231.txt");
   assert.equal(manifest.ACC[0].path, "ACC/Notes & #1.txt");
   assert.equal(fs.readFileSync(path.join(config.siteDir, "files/ACC/Notes & #1.txt"), "utf8").length, 6100);
@@ -55,18 +56,14 @@ test("copies encoded files and mixed-case TIFFs, excludes metadata, and connects
   assert.equal(index.files.length, 1);
   assert.equal(index.files[0].text.length, 6000);
   assert.equal(index.files[0].url, manifest.ACC[0].url);
-  assert.equal(manifest["Plat Maps"].length, 5);
-  assert.equal(manifest["Plat Maps"][0].url, "https://data.westminsterhoa.com/Plat_Map_1.tiff");
-  assert.equal(manifest["Plat Maps"][0].external, true);
 });
 
-test("merges R2 entries with existing PDF plats without duplicating the folder", t => {
+test("retains a real Plat Maps folder without adding placeholder files", t => {
   const config = fixture(t);
   write(config.sourceDir, "Plat Maps/Overview.pdf");
   const manifest = buildFilesManifest(config);
   assert.equal(manifest[""].filter(item => item.path === "Plat Maps").length, 1);
-  assert.equal(manifest["Plat Maps"].length, 6);
-  assert.equal(manifest["Plat Maps"][0].name, "Overview.pdf");
+  assert.deepEqual(manifest["Plat Maps"].map(item => item.name), ["Overview.pdf"]);
 });
 
 test("merges uploaded oversized documents and creates their missing parent folders", t => {
@@ -164,7 +161,6 @@ test("preserves Drive file, folder, exported and R2 dates without using checkout
   assert.equal(manifest[""].find(item => item.path === "Map.TiF").modifiedAt, modifiedAt);
   assert.ok(manifest.Finance.every(item => item.modifiedAt === modifiedAt));
   assert.equal(manifest[""].find(item => item.path === "Unknown.txt").modifiedAt, null);
-  assert.ok(manifest["Plat Maps"].every(item => item.modifiedAt === null));
   const next = buildDriveMetadata([{ ...listing[1], Path: "Renamed.xlsx" }]);
   assert.deepEqual(Object.keys(next), ["Renamed.xlsx"]);
 });
