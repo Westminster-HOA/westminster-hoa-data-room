@@ -1,15 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { buildSearchIndex } from "./build-search-index.mjs";
 
-const TEXT_EXTS = new Set([".md", ".txt", ".csv", ".json", ".yml", ".yaml", ".py", ".js", ".sh", ".toml"]);
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 const DEFAULT_R2_BASE = "https://data.westminsterhoa.com";
 
 export function buildFilesManifest({
   sourceDir = "shared-files", siteDir = "dist", r2ManifestPath = "r2-files.json",
   driveMetadataPath = "drive-metadata.json",
-  publicOrigin = process.env.DATA_ROOM_ORIGIN || DEFAULT_R2_BASE
+  publicOrigin = process.env.DATA_ROOM_ORIGIN || DEFAULT_R2_BASE,
+  searchCachePath
 } = {}) {
   const origin = new URL(publicOrigin).origin;
   const hasSource = fs.existsSync(sourceDir);
@@ -17,7 +18,6 @@ export function buildFilesManifest({
     throw new Error(`Missing document directory: ${sourceDir}. Run the initial Drive sync first.`);
   }
   const manifest = Object.create(null);
-  const searchEntries = [];
   const copies = [];
   let driveMetadata = Object.create(null);
   if (fs.existsSync(driveMetadataPath)) {
@@ -58,13 +58,6 @@ export function buildFilesManifest({
           external: false
         });
         copies.push({ fullSrc, relPath });
-        if (TEXT_EXTS.has(ext)) {
-          searchEntries.push({
-            title: `Shared File: ${relPath}`,
-            url: publicUrl,
-            text: fs.readFileSync(fullSrc, "utf8").slice(0, 6000)
-          });
-        }
       }
     }
     manifest[currentRelPath] = items;
@@ -135,6 +128,12 @@ export function buildFilesManifest({
     path.join(siteDir, "r2-files.json"),
     fs.existsSync(r2ManifestPath) ? fs.readFileSync(r2ManifestPath) : '{"files":[]}\n'
   );
+  const searchEntries = buildSearchIndex({
+    sourceDir,
+    r2ManifestPath,
+    cachePath: searchCachePath || path.join(path.dirname(path.resolve(sourceDir)), "search-cache.json"),
+    publicOrigin
+  });
   fs.writeFileSync(path.join(siteDir, "repo_index.json"), JSON.stringify({ files: searchEntries }));
   console.log(`Built manifest for ${Object.keys(manifest).length} folders and ${searchEntries.length} searchable files.`);
   return manifest;

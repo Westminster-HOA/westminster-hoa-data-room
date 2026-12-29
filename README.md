@@ -134,6 +134,19 @@ Review obsolete objects and storage usage periodically to stay within the free
 tier.
 
 ```sh
+
+## Public search extraction
+
+Builds generate `dist/repo_index.json` from every public Data Room file without
+changing the source documents. Native PDF and Office text is extracted first;
+image-only PDFs, TIFFs, JPEGs, and PNGs fall back to local OCR. The extracted
+text is split into 6,000-character chunks and linked to the original public file
+URL.
+
+`search-cache.json` is committed to avoid reprocessing unchanged files. Each
+record is keyed by source path and SHA-256 digest, so scheduled Google Drive
+syncs extract only new or changed documents. Supported system tools are
+Poppler, Tesseract, and `antiword`/fallback legacy document strings.sh
 npm test
 ```
 

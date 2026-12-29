@@ -53,9 +53,12 @@ test("copies encoded files and mixed-case TIFFs without inventing a Plat Maps fo
     assert.equal(file.url, `https://data.westminsterhoa.com/files/${name}`);
   }
   const index = JSON.parse(fs.readFileSync(path.join(config.siteDir, "repo_index.json")));
-  assert.equal(index.files.length, 1);
-  assert.equal(index.files[0].text.length, 6000);
-  assert.equal(index.files[0].url, manifest.ACC[0].url);
+  assert.equal(index.files.length, 5);
+  const textChunks = index.files.filter(entry => entry.url === manifest.ACC[0].url);
+  assert.equal(textChunks.length, 2);
+  assert.equal(textChunks[0].text.length, 6000);
+  assert.equal(textChunks[1].text.length, 100);
+  assert.ok(index.files.some(entry => entry.url.endsWith("/a.pdf")));
 });
 
 test("retains a real Plat Maps folder without adding placeholder files", t => {
