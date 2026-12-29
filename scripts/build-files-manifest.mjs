@@ -93,7 +93,8 @@ export function buildFilesManifest({
       if (!file || typeof file.path !== "string" || file.path.includes("\\") ||
           file.path.split("/").some(segment => !segment || segment.startsWith(".")) ||
           !Number.isSafeInteger(file.size) || file.size <= MAX_ASSET_BYTES ||
-          !/^[a-f0-9]{64}$/.test(file.sha256)) {
+          !/^[a-f0-9]{64}$/.test(file.sha256) ||
+          (file.objectKey != null && file.objectKey !== `files/${file.sha256}/${file.path}`)) {
         throw new Error("Invalid oversized document metadata in the R2 manifest.");
       }
       const parts = file.path.split("/");
@@ -130,6 +131,10 @@ export function buildFilesManifest({
     fs.copyFileSync(fullSrc, fullDest);
   }
   fs.writeFileSync(path.join(siteDir, "files_manifest.json"), JSON.stringify(manifest));
+  fs.writeFileSync(
+    path.join(siteDir, "r2-files.json"),
+    fs.existsSync(r2ManifestPath) ? fs.readFileSync(r2ManifestPath) : '{"files":[]}\n'
+  );
   fs.writeFileSync(path.join(siteDir, "repo_index.json"), JSON.stringify({ files: searchEntries }));
   console.log(`Built manifest for ${Object.keys(manifest).length} folders and ${searchEntries.length} searchable files.`);
   return manifest;

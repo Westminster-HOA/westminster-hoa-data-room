@@ -2,7 +2,7 @@ function cors(response) {
   const headers = new Headers(response.headers);
   headers.set("Access-Control-Allow-Origin", "*");
   headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-  headers.set("Access-Control-Allow-Headers", "Range, If-Range, If-None-Match, If-Modified-Since");
+  headers.set("Access-Control-Allow-Headers", "Range, If-Range, If-Match, If-None-Match, If-Modified-Since, If-Unmodified-Since");
   headers.set("Access-Control-Expose-Headers", "ETag, Content-Length, Content-Range, Content-Disposition");
   headers.set("X-Content-Type-Options", "nosniff");
   return new Response(response.body, { status: response.status, headers });
@@ -32,6 +32,17 @@ function unsatisfiableRange(size) {
     status: 416,
     headers: { "Content-Range": `bytes */${size}` }
   });
+}
+
+async function resolveArchiveKey(assetBinding, request, key) {
+  const mapResponse = await assetBinding.fetch(new Request(
+    new URL("/r2-files.json", request.url),
+    request
+  ));
+  if (!mapResponse.ok) return key;
+  const manifest = await mapResponse.json();
+  const item = manifest.files?.find(file => key === `files/${file.path}`);
+  return item?.objectKey || item?.sha256 && `files/${item.sha256}/${item.path}` || key;
 }
 
 async function serveR2(request, bucket, key) {
@@ -101,6 +112,9 @@ export default {
   async fetch(request, env) {
     const pathname = new URL(request.url).pathname;
     if (pathname === "/health" || pathname === "/ready") {
+      if (!["GET", "HEAD"].includes(request.method)) {
+        return cors(new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } }));
+      }
       const ready = Boolean(env.ASSETS && env.ARCHIVE);
       return Response.json({
         service: "data-room",
@@ -138,7 +152,7 @@ export default {
       if (response.status === 404) {
         await response.body?.cancel();
         response = key
-          ? await serveR2(assetRequest, env.ARCHIVE, key)
+          ? await serveR2(assetRequest, env.ARCHIVE, await resolveArchiveKey(env.ASSETS, assetRequest, key))
           : new Response("Document not found.", { status: 404 });
       }
       response = cors(response);

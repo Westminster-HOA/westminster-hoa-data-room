@@ -11,7 +11,7 @@ function uploadFile(file, sourceDir) {
     if (!process.env[name]) throw new Error(`Missing ${name}; configure the R2 upload credentials before syncing oversized documents.`);
   }
   execFileSync("rclone", [
-    "copyto", path.join(sourceDir, file.path), `r2:westminster-hoa-data/files/${file.path}`,
+    "copyto", path.join(sourceDir, file.path), `r2:westminster-hoa-data/${file.objectKey}`,
     "--checksum", "--s3-no-check-bucket",
     "--header-upload", "Cache-Control: public, max-age=0, must-revalidate"
   ], { stdio: "inherit" });
@@ -32,7 +32,8 @@ export async function syncR2({ sourceDir = "shared-files", manifestPath = "r2-fi
         if (size <= MAX_ASSET_BYTES) continue;
         const hash = createHash("sha256");
         for await (const chunk of fs.createReadStream(fullPath)) hash.update(chunk);
-        files.push({ path: filePath, size, sha256: hash.digest("hex") });
+        const sha256 = hash.digest("hex");
+        files.push({ path: filePath, size, sha256, objectKey: `files/${sha256}/${filePath}` });
       }
     }
   }

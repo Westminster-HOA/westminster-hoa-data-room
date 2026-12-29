@@ -39,6 +39,7 @@ test("uploads only files above 25 MiB before replacing their GitHub copies with 
   assert.equal(fs.existsSync(large), false);
   assert.equal(files[0].size, MAX_ASSET_BYTES + 1);
   assert.match(files[0].sha256, /^[a-f0-9]{64}$/);
+  assert.equal(files[0].objectKey, `files/${files[0].sha256}/Finance/large & scanned.pdf`);
   assert.deepEqual(JSON.parse(fs.readFileSync(config.manifestPath)), { files });
 });
 

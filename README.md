@@ -100,23 +100,17 @@ GitHub Environments. Restrict it to the Data Room Worker and the staging R2
 resource. The old `DATA_ROOM_DEPLOY_HOOK` secret is no longer required after
 this workflow is active.
 
-1. Connect this repository's `main` branch to a separate Cloudflare Worker named
-   `westminster-hoa-data-room`. Use `npm test` as the build command and
-   `npm run deploy` as the deploy command. Workers Builds installs dependencies
-   from the lockfile; Wrangler runs the archive build before publishing.
+1. Keep Cloudflare Workers Builds disabled for this Worker. GitHub Actions is the
+   authoritative release path.
 2. Keep the existing R2 custom domain `data.westminsterhoa.com` and its DNS/TLS
    configuration. The checked-in Worker **route** `data.westminsterhoa.com/*`
    runs in front of it; do not replace it with a competing Worker custom domain.
    Bind `ARCHIVE` to the existing bucket, without creating or deleting objects.
-3. Under the Data Room Worker's **Settings > Builds > Deploy Hooks**, create a
-   hook for `main`. Save it as this repository's `DATA_ROOM_DEPLOY_HOOK` Actions
-   secret before publishing the updated sync workflow. Never reuse the portal
-   deploy-hook URL.
-4. Verify the public manifest, ordinary file, oversized R2 file, CORS, and
+3. Verify the public manifest, ordinary file, oversized R2 file, CORS, range,
    download endpoint before deploying the portal's runtime-consumer changes.
-5. Run the Drive workflow manually and verify that only the Data Room Worker
-   rebuilds. A manual sync retries the hook even when documents have not changed.
-   Hook failures fail the workflow instead of reporting successful publication.
+4. Run the Drive workflow manually and verify that it starts the reviewed
+   release workflow when document content changes. A manual sync also verifies
+   the release path without changing the archive.
 
 Removing the new Worker route restores direct R2-domain delivery if a route
 rollback is needed. Do not remove the bucket custom domain or existing objects.
@@ -125,14 +119,15 @@ Keep the prior portal deployment available until archive verification completes.
 ### Automatic oversized-file uploads
 
 [sync-r2.mjs](scripts/sync-r2.mjs) uploads mirrored files larger than exactly 25 MiB to
-`westminster-hoa-data/files/<original-relative-path>`. The metadata records their
-path, byte size, and SHA-256 digest; no document content or credentials go into
+`westminster-hoa-data/files/<sha256>/<original-relative-path>`. The metadata records their
+path, byte size, SHA-256 digest, and immutable object key; no document content or credentials go into
 that metadata. Uploads must all succeed before metadata and document deletions
 are committed. Missing credentials or an upload failure fails the workflow.
 Oversized TIFFs are excluded before this step and remain manually managed.
 
-Uploads use checksums and revalidation headers so changes replace the published
-object without leaving a long-lived cached copy. Files removed from Drive
+Uploads use immutable content-addressed keys. A changed file gets a new R2 key,
+and the stable public manifest switches only after the reviewed Worker release.
+Files removed from Drive
 disappear from the next manifest. Old R2 objects are not automatically deleted,
 so a sync cannot remove the manually maintained TIFFs or other bucket assets.
 Review obsolete objects and storage usage periodically to stay within the free
