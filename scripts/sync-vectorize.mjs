@@ -47,6 +47,10 @@ const chunks = fs.readdirSync(chunkDir)
 const changed = chunks.filter(chunk => previous.hashes[chunk.id] !== chunk.cacheHash);
 const currentIds = new Set(chunks.map(chunk => chunk.id));
 const removed = Object.keys(previous.hashes).filter(id => !currentIds.has(id));
+const previousIdsByHash = new Map();
+for (const [id, hash] of Object.entries(previous.hashes)) {
+  if (/^\d{6}$/.test(id)) previousIdsByHash.set(hash, id);
+}
 console.log(`Synchronizing ${changed.length} changed text chunks; ${chunks.length} searchable chunks total.`);
 for (let offset = 0; offset < changed.length; offset += 4) {
   const batch = changed.slice(offset, offset + 4);
@@ -66,6 +70,18 @@ for (let offset = 0; offset < changed.length; offset += 4) {
     })))
   });
   if (!response.ok) throw new Error(`Vector sync failed: ${response.status} ${await response.text()}`);
+  const oldIds = batch.map(chunk => previousIdsByHash.get(chunk.cacheHash)).filter(Boolean);
+  if (oldIds.length) {
+    const cleanup = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${await currentActionsToken()}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ deleteIds: oldIds })
+    });
+    if (!cleanup.ok) throw new Error(`Old vector deletion failed: ${cleanup.status} ${await cleanup.text()}`);
+  }
   for (const chunk of batch) previous.hashes[chunk.id] = chunk.cacheHash;
   previous.version = 2;
   fs.writeFileSync(cachePath, `${JSON.stringify(previous, null, 2)}\n`);
