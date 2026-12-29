@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 
 const SHARDS = "abcdefghijklmnopqrstuvwxyz0123456789_";
 
@@ -24,7 +25,10 @@ export function buildSearchAssets(entries, siteDir) {
   const grouped = new Map();
 
   entries.forEach((entry, index) => {
-    const id = String(index).padStart(6, "0");
+    const id = crypto.createHash("sha256")
+      .update(`${entry.url}\n${entry.title}\n${entry.chunk ?? index}\n${entry.sha256}`)
+      .digest("hex")
+      .slice(0, 32);
     const body = terms(entry.text);
     const title = new Set(terms(entry.title));
     const frequencies = new Map();
@@ -58,7 +62,10 @@ export function buildSearchAssets(entries, siteDir) {
   const documents = [...grouped.values()];
   fs.writeFileSync(path.join(output, "documents.json"), JSON.stringify({ documents }));
   const candidates = entries.map((entry, index) => ({
-    id: String(index).padStart(6, "0"),
+    id: crypto.createHash("sha256")
+      .update(`${entry.url}\n${entry.title}\n${entry.chunk ?? index}\n${entry.sha256}`)
+      .digest("hex")
+      .slice(0, 32),
     title: entry.title,
     url: entry.url,
     text: terms(entry.text).slice(0, 80).join(" "),

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildSearchIndex, extractFile } from "../scripts/build-search-index.mjs";
+import { buildSearchAssets } from "../scripts/build-search-assets.mjs";
 
 test("search cache reuses unchanged files and removes deleted records", t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hoa-search-test-"));
@@ -48,4 +49,33 @@ test("search extraction redacts credential-like identifiers", t => {
   assert.equal(result.method, "plain-text");
   assert.match(result.text, /\[REDACTED_TWILIO_ACCOUNT_SID\]/);
   assert.equal(result.text.includes(syntheticIdentifier), false);
+});
+
+test("search chunk IDs remain stable when another file is inserted earlier", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hoa-vector-id-test-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const entry = {
+    title: "Finance/report.pdf (part 2)",
+    url: "https://data.example/files/report.pdf",
+    text: "stable text",
+    method: "pdf-text",
+    chunk: 1,
+    sha256: "a".repeat(64)
+  };
+  const first = path.join(root, "first");
+  const second = path.join(root, "second");
+  fs.mkdirSync(first);
+  fs.mkdirSync(second);
+  buildSearchAssets([entry], first);
+  buildSearchAssets([{
+    ...entry,
+    title: "AAA/new.pdf",
+    url: "https://data.example/files/new.pdf",
+    chunk: 0,
+    sha256: "b".repeat(64)
+  }, entry], second);
+  const firstId = JSON.parse(fs.readFileSync(path.join(first, "search-index/candidates.json"))).candidates[0].id;
+  const secondId = JSON.parse(fs.readFileSync(path.join(second, "search-index/candidates.json"))).candidates[1].id;
+  assert.equal(firstId, secondId);
+  assert.match(firstId, /^[a-f0-9]{32}$/);
 });

@@ -27,6 +27,15 @@ async function actionsToken() {
   if (!payload.value) throw new Error("GitHub OIDC token response is empty.");
   return payload.value;
 }
+let oidcToken;
+let oidcExpiresAt = 0;
+async function currentActionsToken() {
+  if (oidcToken && Date.now() < oidcExpiresAt) return oidcToken;
+  oidcToken = await actionsToken();
+  const payload = JSON.parse(Buffer.from(oidcToken.split(".")[1], "base64url").toString());
+  oidcExpiresAt = Math.max(Date.now(), payload.exp * 1000 - 30_000);
+  return oidcToken;
+}
 
 const chunks = fs.readdirSync(chunkDir)
   .filter(name => name.endsWith(".json"))
@@ -44,7 +53,7 @@ for (let offset = 0; offset < changed.length; offset += 4) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${await actionsToken()}`,
+      Authorization: `Bearer ${await currentActionsToken()}`,
       "Content-Type": "application/json"
     },
     body: JSON.stringify(batch.map(chunk => ({
@@ -68,7 +77,7 @@ for (let offset = 0; offset < removed.length; offset += 1000) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${await actionsToken()}`,
+      Authorization: `Bearer ${await currentActionsToken()}`,
       "Content-Type": "application/json"
     },
     body: JSON.stringify({ deleteIds: removed.slice(offset, offset + 1000) })
