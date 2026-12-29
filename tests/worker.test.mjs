@@ -36,24 +36,24 @@ test("streams complete R2 objects as 200 even when R2 supplies a full range", as
       return object({ body: new Response("0123456789").body, range: { offset: 0, length: 10 } });
     } }
   });
-
-  test("resolves stable public paths to immutable R2 object keys", async () => {
-    const immutable = `files/${"a".repeat(64)}/Large file.pdf`;
-    const response = await worker.fetch(request(), {
-      ASSETS: { fetch: async req => new URL(req.url).pathname === "/r2-files.json"
-        ? Response.json({ files: [{ path: "Large file.pdf", objectKey: immutable }] })
-        : new Response("Missing", { status: 404 }) },
-      ARCHIVE: { get: async key => {
-        assert.equal(key, immutable);
-        return object({ body: new Response("0123456789").body });
-      } }
-    });
-    assert.equal(response.status, 200);
-  });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Content-Range"), null);
   assert.equal(response.headers.get("Content-Length"), "10");
   assert.equal(await response.text(), "0123456789");
+});
+
+test("resolves stable public paths to immutable R2 object keys", async () => {
+  const immutable = `files/${"a".repeat(64)}/Large file.pdf`;
+  const response = await worker.fetch(request(), {
+    ASSETS: { fetch: async req => new URL(req.url).pathname === "/r2-files.json"
+      ? Response.json({ files: [{ path: "Large file.pdf", objectKey: immutable }] })
+      : new Response("Missing", { status: 404 }) },
+    ARCHIVE: { get: async key => {
+      assert.equal(key, immutable);
+      return object({ body: new Response("0123456789").body });
+    } }
+  });
+  assert.equal(response.status, 200);
 });
 
 test("preserves partial reads, suffixes and conditional range fallback", async () => {
