@@ -19,8 +19,6 @@ Configure these repository Actions secrets:
 - `GDRIVE_CLIENT_SECRET`
 - `GDRIVE_TOKEN`: the complete rclone OAuth token JSON, including its refresh token
 - `GDRIVE_FOLDER_ID`
-- `DATA_ROOM_DEPLOY_HOOK`: Cloudflare Workers Builds deploy-hook URL for the
-  **Data Room** Worker. The sync fails before changing files if this is missing.
 - `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`: credentials from an R2 token with
   **Object Read & Write** permission restricted to `westminster-hoa-data`
 
@@ -91,6 +89,16 @@ its `DATA_ROOM` service binding. Neither repository's build clones or deploys th
 other. The portal retains redirects for old `/files/*` and index URLs.
 
 ### Deployment and cutover
+
+The sync no longer calls a production deploy hook directly. After a changed
+sync commits, it starts `.github/workflows/release-data-room.yml`. That workflow
+builds and deploys isolated staging, waits for production approval, uploads an
+immutable tagged production version, and runs readiness checks.
+
+Create `CLOUDFLARE_API_TOKEN` in the repository's `staging` and `production`
+GitHub Environments. Restrict it to the Data Room Worker and the staging R2
+resource. The old `DATA_ROOM_DEPLOY_HOOK` secret is no longer required after
+this workflow is active.
 
 1. Connect this repository's `main` branch to a separate Cloudflare Worker named
    `westminster-hoa-data-room`. Use `npm test` as the build command and

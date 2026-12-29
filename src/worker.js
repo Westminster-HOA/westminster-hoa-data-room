@@ -99,6 +99,23 @@ async function serveR2(request, bucket, key) {
 
 export default {
   async fetch(request, env) {
+    const pathname = new URL(request.url).pathname;
+    if (pathname === "/health" || pathname === "/ready") {
+      const ready = Boolean(env.ASSETS && env.ARCHIVE);
+      return Response.json({
+        service: "data-room",
+        environment: env.ENVIRONMENT || "production",
+        version: env.RELEASE_VERSION || "unknown",
+        status: pathname === "/ready" ? (ready ? "ready" : "not-ready") : "ok",
+        checks: pathname === "/ready" ? { assets: Boolean(env.ASSETS), archive: Boolean(env.ARCHIVE) } : undefined
+      }, {
+        status: pathname === "/ready" && !ready ? 503 : 200,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    }
     if (request.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
     if (!["GET", "HEAD"].includes(request.method)) {
       return cors(new Response("Method Not Allowed", {

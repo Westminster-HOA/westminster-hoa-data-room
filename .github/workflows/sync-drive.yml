@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: drive-sync
@@ -23,15 +24,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
-
-      - name: Check Data Room deployment hook
-        env:
-          DATA_ROOM_DEPLOY_HOOK: ${{ secrets.DATA_ROOM_DEPLOY_HOOK }}
-        run: |
-          if [ -z "$DATA_ROOM_DEPLOY_HOOK" ]; then
-            echo "::error::Configure DATA_ROOM_DEPLOY_HOOK for the Data Room Worker before syncing."
-            exit 1
-          fi
 
       - name: Install rclone
         uses: AnimMouse/setup-rclone@v1
@@ -107,10 +99,9 @@ jobs:
             echo "No changes detected."
           fi
 
-      - name: Trigger Data Room rebuild
+      - name: Trigger reviewed Data Room release
         if: steps.commit.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         env:
-          DATA_ROOM_DEPLOY_HOOK: ${{ secrets.DATA_ROOM_DEPLOY_HOOK }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl --fail-with-body --silent --show-error --retry 3 \
-            --request POST "$DATA_ROOM_DEPLOY_HOOK"
+          gh workflow run release-data-room.yml --ref main

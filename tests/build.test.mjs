@@ -81,6 +81,19 @@ test("merges uploaded oversized documents and creates their missing parent folde
   assert.equal(fs.existsSync(path.join(config.siteDir, "files/.r2-files.json")), false);
 });
 
+test("uses an explicit public origin for staging manifests", t => {
+  const config = fixture(t);
+  write(config.sourceDir, "Notes.txt");
+  const manifest = buildFilesManifest({
+    ...config,
+    publicOrigin: "https://westminster-hoa-data-room-staging.westminster-hoa.workers.dev"
+  });
+  assert.equal(
+    manifest[""][0].url,
+    "https://westminster-hoa-data-room-staging.westminster-hoa.workers.dev/files/Notes.txt"
+  );
+});
+
 test("rejects invalid R2 paths and local/R2 duplicates instead of publishing broken links", t => {
   const config = fixture(t);
   const entry = { path: "../outside.pdf", size: MAX_ASSET_BYTES + 1, sha256: "a".repeat(64) };

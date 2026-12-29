@@ -4,12 +4,14 @@ import { pathToFileURL } from "node:url";
 
 const TEXT_EXTS = new Set([".md", ".txt", ".csv", ".json", ".yml", ".yaml", ".py", ".js", ".sh", ".toml"]);
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
-const R2_BASE = "https://data.westminsterhoa.com";
+const DEFAULT_R2_BASE = "https://data.westminsterhoa.com";
 
 export function buildFilesManifest({
   sourceDir = "shared-files", siteDir = "dist", r2ManifestPath = "r2-files.json",
-  driveMetadataPath = "drive-metadata.json"
+  driveMetadataPath = "drive-metadata.json",
+  publicOrigin = process.env.DATA_ROOM_ORIGIN || DEFAULT_R2_BASE
 } = {}) {
+  const origin = new URL(publicOrigin).origin;
   const hasSource = fs.existsSync(sourceDir);
   if ((hasSource && !fs.lstatSync(sourceDir).isDirectory()) || (!hasSource && !fs.existsSync(r2ManifestPath))) {
     throw new Error(`Missing document directory: ${sourceDir}. Run the initial Drive sync first.`);
@@ -45,7 +47,7 @@ export function buildFilesManifest({
         if (size > MAX_ASSET_BYTES) {
           throw new Error(`${relPath} is ${size} bytes, exceeding the 25 MiB asset limit. Move it to R2 before publishing.`);
         }
-        const publicUrl = `${R2_BASE}/files/${relPath.split("/").map(encodeURIComponent).join("/")}`;
+        const publicUrl = `${origin}/files/${relPath.split("/").map(encodeURIComponent).join("/")}`;
         items.push({
           name: entry.name,
           type: "file",
@@ -108,7 +110,7 @@ export function buildFilesManifest({
         ext: path.extname(name).slice(1).toLowerCase() || "file",
         size: file.size,
         external: true,
-        url: `${R2_BASE}/files/${file.path.split("/").map(encodeURIComponent).join("/")}`
+        url: `${origin}/files/${file.path.split("/").map(encodeURIComponent).join("/")}`
       });
     }
   }
