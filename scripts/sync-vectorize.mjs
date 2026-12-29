@@ -36,25 +36,30 @@ const chunks = fs.readdirSync(chunkDir)
 const changed = chunks.filter(chunk => previous.hashes[chunk.id] !== chunk.cacheHash);
 const currentIds = new Set(chunks.map(chunk => chunk.id));
 const removed = Object.keys(previous.hashes).filter(id => !currentIds.has(id));
-const token = await actionsToken();
 console.log(`Synchronizing ${changed.length} changed text chunks; ${chunks.length} searchable chunks total.`);
 for (let offset = 0; offset < changed.length; offset += 4) {
   const batch = changed.slice(offset, offset + 4);
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${await actionsToken()}`,
       "Content-Type": "application/json"
     },
     body: JSON.stringify(batch.map(chunk => ({ id: chunk.id, text: chunk.text.slice(0, 6000) })))
   });
   if (!response.ok) throw new Error(`Vector sync failed: ${response.status} ${await response.text()}`);
+  for (const chunk of batch) previous.hashes[chunk.id] = chunk.cacheHash;
+  previous.version = 1;
+  fs.writeFileSync(cachePath, `${JSON.stringify(previous, null, 2)}\n`);
+  if ((offset / 4 + 1) % 100 === 0) {
+    console.log(`Synchronized ${offset + batch.length} of ${changed.length} changed chunks.`);
+  }
 }
 for (let offset = 0; offset < removed.length; offset += 1000) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${await actionsToken()}`,
       "Content-Type": "application/json"
     },
     body: JSON.stringify({ deleteIds: removed.slice(offset, offset + 1000) })
