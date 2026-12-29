@@ -57,5 +57,14 @@ export function buildSearchAssets(entries, siteDir) {
   }
   const documents = [...grouped.values()];
   fs.writeFileSync(path.join(output, "documents.json"), JSON.stringify({ documents }));
+  const candidates = entries.map((entry, index) => ({
+    id: String(index).padStart(6, "0"),
+    title: entry.title,
+    url: entry.url,
+    text: terms(entry.text).slice(0, 80).join(" "),
+    method: entry.method,
+    sha256: entry.sha256
+  }));
+  fs.writeFileSync(path.join(output, "candidates.json"), JSON.stringify({ candidates }));
   console.log(`Built ${entries.length} indexed chunks, ${documents.length} document records, and ${SHARDS.length} query shards.`);
 }

@@ -156,6 +156,11 @@ export default {
           : new Response("Document not found.", { status: 404 });
       }
       response = cors(response);
+      if (url.pathname.startsWith("/search-index/")) {
+        response.headers.set("Cache-Control", url.pathname.includes("/chunks/")
+          ? "public, max-age=86400, stale-while-revalidate=604800"
+          : "public, max-age=300, stale-while-revalidate=3600");
+      }
       if (download && response.ok) {
         const name = encodeURIComponent(key.split("/").pop()).replace(/['()*]/g,
           character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
