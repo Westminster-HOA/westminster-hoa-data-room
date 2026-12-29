@@ -12,8 +12,9 @@ if (!tokenUrl || !tokenRequestToken) {
 
 const previous = fs.existsSync(cachePath)
   ? JSON.parse(fs.readFileSync(cachePath, "utf8"))
-  : { version: 1, hashes: {} };
-if (previous.version !== 1 || !previous.hashes) throw new Error("Invalid vector cache.");
+  : { version: 2, hashes: {} };
+if (previous.version !== 2) Object.assign(previous, { version: 2, hashes: {} });
+if (!previous.hashes) throw new Error("Invalid vector cache.");
 
 async function actionsToken() {
   const separator = tokenUrl.includes("?") ? "&" : "?";
@@ -45,11 +46,18 @@ for (let offset = 0; offset < changed.length; offset += 4) {
       Authorization: `Bearer ${await actionsToken()}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify(batch.map(chunk => ({ id: chunk.id, text: chunk.text.slice(0, 6000) })))
+    body: JSON.stringify(batch.map(chunk => ({
+      id: chunk.id,
+      text: chunk.text.slice(0, 6000),
+      title: chunk.title,
+      url: chunk.url,
+      method: chunk.method,
+      sha256: chunk.sha256
+    })))
   });
   if (!response.ok) throw new Error(`Vector sync failed: ${response.status} ${await response.text()}`);
   for (const chunk of batch) previous.hashes[chunk.id] = chunk.cacheHash;
-  previous.version = 1;
+  previous.version = 2;
   fs.writeFileSync(cachePath, `${JSON.stringify(previous, null, 2)}\n`);
   if ((offset / 4 + 1) % 100 === 0) {
     console.log(`Synchronized ${offset + batch.length} of ${changed.length} changed chunks.`);
@@ -67,7 +75,7 @@ for (let offset = 0; offset < removed.length; offset += 1000) {
   if (!response.ok) throw new Error(`Vector deletion failed: ${response.status} ${await response.text()}`);
 }
 
-const next = { version: 1, hashes: {} };
+const next = { version: 2, hashes: {} };
 for (const chunk of chunks) next.hashes[chunk.id] = chunk.cacheHash;
 fs.writeFileSync(cachePath, `${JSON.stringify(next, null, 2)}\n`);
 console.log(`Vectorize synchronized ${changed.length} changed chunks and removed ${removed.length}; ${chunks.length} total.`);
