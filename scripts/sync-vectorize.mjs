@@ -31,11 +31,13 @@ const chunks = fs.readdirSync(chunkDir)
   .map(name => {
     const file = JSON.parse(fs.readFileSync(path.join(chunkDir, name), "utf8"));
     return { ...file, cacheHash: `${file.sha256}:${file.text.length}:${file.title}` };
-  });
+  })
+  .filter(chunk => chunk.text.trim());
 const changed = chunks.filter(chunk => previous.hashes[chunk.id] !== chunk.cacheHash);
 const currentIds = new Set(chunks.map(chunk => chunk.id));
 const removed = Object.keys(previous.hashes).filter(id => !currentIds.has(id));
 const token = await actionsToken();
+console.log(`Synchronizing ${changed.length} changed text chunks; ${chunks.length} searchable chunks total.`);
 for (let offset = 0; offset < changed.length; offset += 4) {
   const batch = changed.slice(offset, offset + 4);
   const response = await fetch(endpoint, {
