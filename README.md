@@ -70,12 +70,12 @@ npm test
 npm run check
 ```
 
-The build produces `dist/files/`, `dist/files_manifest.json`, and
-`dist/repo_index.json` from the public mirror plus `r2-files.json`. File URLs use
-`https://data.westminsterhoa.com/files/<encoded-relative-path>`. Text indexing
-is limited to supported text formats and 6,000 characters per file; PDF/Office
-text is not extracted. Missing input, symlinks, invalid R2 metadata, duplicate
-paths, and unprocessed files over 25 MiB fail the build.
+The build produces `dist/files/`, `dist/files_manifest.json`, extracted search
+records, compact query shards, per-chunk JSON, and `r2-files.json`. File URLs
+use `https://data.westminsterhoa.com/files/<encoded-relative-path>`. Native
+PDF/Office text is extracted and image-only documents are OCRed. Missing input,
+symlinks, invalid R2 metadata, duplicate paths, and unprocessed files over
+25 MiB fail the build.
 
 Static assets serve ordinary files and indexes. The Worker streams missing
 assets from the existing `westminster-hoa-data` R2 binding, preserving byte
@@ -133,8 +133,6 @@ so a sync cannot remove the manually maintained TIFFs or other bucket assets.
 Review obsolete objects and storage usage periodically to stay within the free
 tier.
 
-```sh
-
 ## Public search extraction
 
 Builds generate `dist/repo_index.json` from every public Data Room file without
@@ -146,14 +144,16 @@ URL.
 `search-cache.json` is committed to avoid reprocessing unchanged files. Each
 record is keyed by source path and SHA-256 digest, so scheduled Google Drive
 syncs extract only new or changed documents. Supported system tools are
-Poppler, Tesseract, and `antiword`/fallback legacy document strings.sh
+Poppler, Tesseract, and `antiword`/fallback legacy document strings.
 
 The build also publishes small query shards and per-chunk JSON files for low
 latency retrieval. `Sync Data Room Vector Search` embeds changed chunks with
 Workers AI BGE-M3 and upserts them into Vectorize; `vector-cache.json` prevents
 unchanged chunks from consuming embedding allocation again. MCP search uses
 semantic Vectorize results first and falls back to deterministic keyword
-shards.sh
+shards.
+
+```sh
 npm test
 ```
 
