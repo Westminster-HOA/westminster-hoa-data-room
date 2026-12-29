@@ -147,6 +147,13 @@ URL.
 record is keyed by source path and SHA-256 digest, so scheduled Google Drive
 syncs extract only new or changed documents. Supported system tools are
 Poppler, Tesseract, and `antiword`/fallback legacy document strings.sh
+
+The build also publishes small query shards and per-chunk JSON files for low
+latency retrieval. `Sync Data Room Vector Search` embeds changed chunks with
+Workers AI BGE-M3 and upserts them into Vectorize; `vector-cache.json` prevents
+unchanged chunks from consuming embedding allocation again. MCP search uses
+semantic Vectorize results first and falls back to deterministic keyword
+shards.sh
 npm test
 ```
 

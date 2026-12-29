@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildSearchIndex } from "./build-search-index.mjs";
+import { buildSearchAssets } from "./build-search-assets.mjs";
 
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 const DEFAULT_R2_BASE = "https://data.westminsterhoa.com";
@@ -135,6 +136,7 @@ export function buildFilesManifest({
     publicOrigin
   });
   fs.writeFileSync(path.join(siteDir, "repo_index.json"), JSON.stringify({ files: searchEntries }));
+  buildSearchAssets(searchEntries, siteDir);
   console.log(`Built manifest for ${Object.keys(manifest).length} folders and ${searchEntries.length} searchable files.`);
   return manifest;
 }
