@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   sync:
@@ -21,10 +22,6 @@ jobs:
           sudo apt-get install -y poppler-utils tesseract-ocr antiword
       - run: node scripts/build.mjs
       - name: Sync changed chunks into Vectorize
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          VECTORIZE_INDEX: westminster-hoa-search
         run: node scripts/sync-vectorize.mjs
       - run: |
           git config user.name "github-actions[bot]"
