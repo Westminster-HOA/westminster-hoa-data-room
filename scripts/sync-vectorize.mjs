@@ -3,7 +3,8 @@ import path from "node:path";
 
 const chunkDir = process.argv[2] || "dist/search-index/chunks";
 const cachePath = process.argv[3] || "vector-cache.json";
-const endpoint = process.env.VECTOR_SYNC_URL || "https://mcp.westminsterhoa.com/api/vectorize-sync";
+const endpoint = process.env.VECTOR_SYNC_URL ||
+  "https://rag.westminsterhoa.com/sync";
 const tokenUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
 const tokenRequestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
 if (!tokenUrl || !tokenRequestToken) {
