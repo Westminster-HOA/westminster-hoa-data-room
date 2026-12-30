@@ -46,7 +46,8 @@ const chunks = fs.readdirSync(chunkDir)
   .filter(chunk => chunk.text.trim());
 const changed = chunks.filter(chunk => previous.hashes[chunk.id] !== chunk.cacheHash);
 const currentIds = new Set(chunks.map(chunk => chunk.id));
-const removed = Object.keys(previous.hashes).filter(id => !currentIds.has(id));
+const removed = Object.keys(previous.hashes)
+  .filter(id => !currentIds.has(id) && !/^\d{6}$/.test(id));
 const previousIdsByHash = new Map();
 for (const [id, hash] of Object.entries(previous.hashes)) {
   if (/^\d{6}$/.test(id)) previousIdsByHash.set(hash, id);
