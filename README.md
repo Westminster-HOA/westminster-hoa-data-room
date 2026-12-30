@@ -91,9 +91,12 @@ other. The portal retains redirects for old `/files/*` and index URLs.
 ### Deployment and cutover
 
 The sync no longer calls a production deploy hook directly. After a changed
-sync commits, it starts `.github/workflows/release-data-room.yml`. That workflow
-builds and deploys isolated staging, waits for production approval, uploads an
-immutable tagged production version, and runs readiness checks.
+sync commits, it starts `.github/workflows/release-data-room.yml` with the
+`drive-sync` source. That content-only path uploads an immutable production
+version directly after the sync has already tested and built the archive, then
+runs a production readiness check without staging or approval. Manual and code
+releases continue through validation, staging, and the `production` environment
+approval gate.
 
 Create `CLOUDFLARE_API_TOKEN` in the repository's `staging` and `production`
 GitHub Environments. Restrict it to the Data Room Worker and the staging R2
